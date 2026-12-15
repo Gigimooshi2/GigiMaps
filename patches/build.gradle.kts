@@ -49,22 +49,15 @@ tasks {
     // Morphe Manager decodes created_at as a kotlinx LocalDateTime, which rejects an offset or "Z".
     // Desktop accepts both, so a wrong value only shows up when a Manager user adds the source.
     val checkPatchesBundle = register("checkPatchesBundle") {
-        description = "Check that patches-bundle.json matches the project version and Morphe Manager can parse it"
+        description = "Check that Morphe Manager can parse patches-bundle.json"
 
         val bundleFile = rootProject.file("patches-bundle.json")
-        val expectedVersion = project.version.toString()
-
         doLast {
             @Suppress("UNCHECKED_CAST")
             val bundle = JsonSlurper().parse(bundleFile) as Map<String, Any?>
 
-            val version = bundle["version"]
-            if (version != expectedVersion) {
-                throw GradleException(
-                    "patches-bundle.json version \"$version\" does not match project version \"$expectedVersion\"",
-                )
-            }
-
+            // GigiMaps: the version is not compared. This fork's "Build & release" workflow
+            // stamps the version at build time and writes patches-bundle.json after the release.
             val createdAt = bundle["created_at"] as? String
             try {
                 LocalDateTime.parse(createdAt)
