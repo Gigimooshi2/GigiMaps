@@ -58,13 +58,16 @@ final class KavDirectionsButton {
     static int kindOf(String idName) {
         if (idName == null || idName.isEmpty()) return NONE;
         String n = idName.toLowerCase(Locale.US);
-        boolean directions = n.contains("direction") || n.contains("waypoint");
+        // Maps 26.50: collapsed_querybox_destination_waypoint_text / .._source_waypoint_text.
+        // Older builds: directions_endpoint_textbox / directions_startpoint_textbox.
+        if (!n.contains("text")) return NONE; // the boxes' icons carry the same words
+        boolean directions = n.contains("direction") || n.contains("waypoint") || n.contains("querybox");
         if (n.contains("endpoint") || n.contains("end_point")
                 || (directions && n.contains("destination"))) {
             return END;
         }
         if (n.contains("startpoint") || n.contains("start_point")
-                || (directions && n.contains("origin"))) {
+                || (directions && (n.contains("origin") || n.contains("source")))) {
             return START;
         }
         return NONE;

@@ -68,13 +68,12 @@ private fun app.morphe.patcher.patch.ResourcePatchContext.logDirectionsIds() {
         val ids = idName.findAll(file.readText()).map { m ->
             m.groupValues[1].ifEmpty { m.groupValues[2] }
         }.toList()
-        val hits = ids.filter { name ->
-            val n = name.lowercase()
-            "endpoint" in n || "startpoint" in n || "end_point" in n || "start_point" in n ||
-                (("direction" in n || "waypoint" in n) &&
-                    listOf("origin", "destination", "text", "point").any { it in n })
-        }
-        kavLogger.info("Directions view ids (${hits.size} of ${ids.size} ids): ${hits.take(80)}")
+        val words = listOf(
+            "direction", "waypoint", "querybox", "omnibox", "endpoint", "startpoint", "start_point",
+            "end_point", "origin", "source", "destination", "trip", "route", "transit", "header",
+        )
+        val hits = ids.filter { name -> words.any { it in name.lowercase() } }.sorted()
+        kavLogger.info("Directions view ids (${hits.size} of ${ids.size} ids): ${hits.take(400)}")
     } catch (e: Exception) {
         kavLogger.warning("Could not list directions view ids: ${e.message?.take(200)}")
     }
