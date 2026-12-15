@@ -4,8 +4,9 @@ Google Maps patched with Morphe into its own app, **Gigi Maps**, beside stock Ma
 through MicroG RE and has an **Open in Kav** button:
 
 - on a place's sheet, next to Share: opens GigiKav (`uk.noammm.kav`) with a bus route to the place;
-- on the directions screen, at the end of the destination box: opens the same trip in Kav. The
-  origin is sent too when it is not "Your location".
+- on the directions screen, next to the header's Share button (or, where that row cannot take
+  it, at the end of the destination box): opens the same trip in Kav. The origin is sent too
+  when it is not "Your location".
 
 Kav is opened with Moovit's link, `moovit://directions?dest_lat=..&dest_lon=..&dest_name=..`
 (and `orig_lat`, `orig_lon`, `orig_name` for an origin). On the directions screen the coordinates

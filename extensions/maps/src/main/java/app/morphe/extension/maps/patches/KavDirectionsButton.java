@@ -22,13 +22,13 @@ import java.util.WeakHashMap;
 /**
  * GigiMaps: an "Open in Kav" button on the directions screen.
  *
- * It is drawn at the trailing end of the destination box of the directions header
- * (the two boxes "from" and "to"), as an overlay of that view, so Maps' own layout is
- * not touched and the button goes wherever the box goes.
+ * It goes next to the directions header's own Share and Options buttons. Where that row
+ * cannot take a button, it is drawn at the trailing end of the destination box instead,
+ * as an overlay of that view, so Maps' own layout is not touched.
  *
- * The boxes are found by the name of their view id (Maps keeps resource names), not by
- * obfuscated classes. Nothing here may throw into Maps: when a box is not found, no
- * button is drawn and Maps works as before.
+ * The header's buttons and the "from" and "to" boxes are found by the name of their view
+ * id (Maps keeps resource names), not by obfuscated classes. Nothing here may throw into
+ * Maps: when nothing is found, no button is added and Maps works as before.
  */
 final class KavDirectionsButton {
     private static final String TAG = "GigiMaps";
@@ -52,12 +52,17 @@ final class KavDirectionsButton {
 
     // ---- finding the boxes ----
 
-    static final int NONE = 0, START = 1, END = 2;
+    static final int NONE = 0, START = 1, END = 2, ACTION = 3;
+    private static final String ACTION_TAG = "gigimaps-kav-directions-button";
 
     /** Which box a view id name stands for. Package-private for tests. */
     static int kindOf(String idName) {
         if (idName == null || idName.isEmpty()) return NONE;
         String n = idName.toLowerCase(Locale.US);
+        // Maps 26.50: the header's Share button; Options is the fallback neighbour.
+        if (n.equals("directions_header_share_action_button")) return ACTION;
+        if (n.equals("destination_textbox")) return END;
+        if (n.equals("start_textbox") || n.equals("source_textbox") || n.equals("origin_textbox")) return START;
         // Maps 26.50: collapsed_querybox_destination_waypoint_text / .._source_waypoint_text.
         // Older builds: directions_endpoint_textbox / directions_startpoint_textbox.
         if (!n.contains("text")) return NONE; // the boxes' icons carry the same words
@@ -88,12 +93,12 @@ final class KavDirectionsButton {
         return name;
     }
 
-    /** found[START] and found[END] get the first shown view of each kind. */
+    /** found[kind] gets the first shown view of each kind. */
     private static void find(View view, View[] found) {
         if (view.getVisibility() != View.VISIBLE) return;
         int kind = kindOf(idName(view));
-        if (kind != NONE && found[kind] == null && view.getWidth() > 0 && view.getHeight() > 0) {
-            found[kind] = view;
+        if (kind != NONE && view.getWidth() > 0 && view.getHeight() > 0) {
+            if (found[kind] == null) found[kind] = view;
             return; // a box's own children are not other boxes
         }
         if (view instanceof ViewGroup) {
@@ -102,6 +107,25 @@ final class KavDirectionsButton {
                 find(group.getChildAt(i), found);
             }
         }
+    }
+
+    /**
+     * The text of the first box of this kind that has any, shown or not: the header keeps
+     * a folded and an unfolded form, and the one out of sight still names the place.
+     */
+    private static String findText(View view, int kind) {
+        if (kindOf(idName(view)) == kind) {
+            String text = textOf(view);
+            if (text != null) return text;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                String text = findText(group.getChildAt(i), kind);
+                if (text != null) return text;
+            }
+        }
+        return null;
     }
 
     /** The text shown in a box: its own, or that of the first text view inside it. */
@@ -127,8 +151,9 @@ final class KavDirectionsButton {
     static void scan(Activity activity) {
         try {
             View decor = activity.getWindow().getDecorView();
-            final View[] found = new View[3];
+            final View[] found = new View[4];
             find(decor, found);
+            if (found[ACTION] != null && addToHeader(found[ACTION], decor)) return;
             final View end = found[END];
             if (end == null) {
                 if (!loggedMissing && found[START] != null) {
@@ -146,6 +171,29 @@ final class KavDirectionsButton {
             decorate(end, decor);
         } catch (Throwable t) {
             Log.e(TAG, "directions scan failed", t);
+        }
+    }
+
+    /** A real button beside the header's Share button. False when the row cannot take one. */
+    private static boolean addToHeader(View share, final View decor) {
+        return KavButtonPatch.inject(share, ACTION_TAG, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openFrom(decor, v.getContext().getApplicationContext());
+            }
+        });
+    }
+
+    /** Reads the trip off the header and opens it in Kav. */
+    private static void openFrom(View decor, Context ctx) {
+        try {
+            String dest = findText(decor, END);
+            String start = findText(decor, START);
+            // No readable box: the place last opened in Maps is what directions were asked for.
+            if (dest == null) dest = KavButtonPatch.lastPlaceName();
+            open(ctx, dest, start);
+        } catch (Throwable t) {
+            Log.e(TAG, "directions open failed", t);
         }
     }
 
@@ -223,11 +271,7 @@ final class KavDirectionsButton {
         }
 
         private void clicked(View end) {
-            View[] found = new View[3];
-            find(decor, found);
-            String dest = textOf(found[END] != null ? found[END] : end);
-            String start = textOf(found[START]);
-            open(end.getContext().getApplicationContext(), dest, start);
+            openFrom(decor, end.getContext().getApplicationContext());
         }
     }
 
@@ -290,7 +334,28 @@ final class KavDirectionsButton {
         }, "gigimaps-kav").start();
     }
 
-    private static double[] geocode(Context ctx, String name) {
+    /** A look-up that hangs must not keep Kav from opening. */
+    private static final long GEOCODE_WAIT_MS = 5000;
+
+    private static double[] geocode(final Context ctx, final String name) {
+        final double[][] out = new double[1][];
+        Thread lookup = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                out[0] = geocodeNow(ctx, name);
+            }
+        }, "gigimaps-geocode");
+        lookup.setDaemon(true);
+        lookup.start();
+        try {
+            lookup.join(GEOCODE_WAIT_MS);
+        } catch (InterruptedException ignored) {
+        }
+        if (lookup.isAlive()) Log.w(TAG, "geocoding \"" + name + "\" took too long");
+        return out[0];
+    }
+
+    private static double[] geocodeNow(Context ctx, String name) {
         try {
             if (!Geocoder.isPresent()) return null;
             Geocoder geocoder = new Geocoder(ctx, Locale.getDefault());

@@ -68,10 +68,7 @@ private fun app.morphe.patcher.patch.ResourcePatchContext.logDirectionsIds() {
         val ids = idName.findAll(file.readText()).map { m ->
             m.groupValues[1].ifEmpty { m.groupValues[2] }
         }.toList()
-        val words = listOf(
-            "direction", "waypoint", "querybox", "omnibox", "endpoint", "startpoint", "start_point",
-            "end_point", "origin", "source", "destination", "trip", "route", "transit", "header",
-        )
+        val words = listOf("direction", "waypoint", "querybox", "textbox", "share")
         val hits = ids.filter { name -> words.any { it in name.lowercase() } }.sorted()
         kavLogger.info("Directions view ids (${hits.size} of ${ids.size} ids): ${hits.take(400)}")
     } catch (e: Exception) {
@@ -115,7 +112,7 @@ val gigiMapsNamePatch = resourcePatch(
 @Suppress("unused")
 val kavButtonPatch = bytecodePatch(
     name = "Open in Kav",
-    description = "Adds an Open in Kav button next to Share on a place and on the destination box of the directions screen. It opens GigiKav with a bus route there.",
+    description = "Adds an Open in Kav button next to Share on a place and next to Share on the directions screen. It opens GigiKav with a bus route there.",
     default = true,
 ) {
     compatibleWith(compatibility)

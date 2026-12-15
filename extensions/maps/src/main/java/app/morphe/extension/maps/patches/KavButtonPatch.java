@@ -55,6 +55,7 @@ public final class KavButtonPatch {
     private static String shareLabel;
     private static long lastScan;
     private static boolean scanPosted;
+    private static boolean warnedNoRow;
 
     private KavButtonPatch() {
     }
@@ -214,7 +215,12 @@ public final class KavButtonPatch {
     private static void findAndInject(View view, String label) {
         if (view.getVisibility() != View.VISIBLE) return;
         if (isHeaderShare(view, label)) {
-            inject(view);
+            inject(view, BUTTON_TAG, new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    openKav(v.getContext());
+                }
+            });
             return;
         }
         if (view instanceof ViewGroup) {
@@ -233,7 +239,11 @@ public final class KavButtonPatch {
         return v.getWidth() > 0 && v.getHeight() > 0;
     }
 
-    private static void inject(View share) {
+    /**
+     * Adds a Kav button before the given button, in the horizontal row that holds it.
+     * Returns true when the button is there (added now or before).
+     */
+    static boolean inject(View share, String tag, View.OnClickListener onClick) {
         // Climb to the horizontal row holding the Share icon's container.
         View child = share;
         ViewParent parent = share.getParent();
@@ -246,36 +256,35 @@ public final class KavButtonPatch {
             parent = parent.getParent();
         }
         if (!(parent instanceof LinearLayout)) {
-            Log.w(TAG, "no horizontal row around Share; parent chain starts at "
-                    + share.getParent().getClass().getName());
-            return;
+            if (!warnedNoRow) {
+                warnedNoRow = true;
+                Log.w(TAG, "no horizontal row around " + tag + "; parent chain starts at "
+                        + share.getParent().getClass().getName());
+            }
+            return false;
         }
         LinearLayout row = (LinearLayout) parent;
         for (int i = 0; i < row.getChildCount(); i++) {
-            if (BUTTON_TAG.equals(row.getChildAt(i).getTag())) return; // already there
+            if (tag.equals(row.getChildAt(i).getTag())) return true; // already there
         }
 
         Context ctx = share.getContext();
         int size = Math.max(share.getWidth(), share.getHeight());
         ImageButton button = new ImageButton(ctx);
-        button.setTag(BUTTON_TAG);
+        button.setTag(tag);
         button.setContentDescription("Open in Kav");
         button.setScaleType(ImageView.ScaleType.FIT_CENTER);
         int pad = size / 4;
         button.setPadding(pad, pad, pad, pad);
         button.setImageDrawable(kavIcon(ctx));
         button.setBackground(borderlessRipple(ctx));
-        button.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                openKav(v.getContext());
-            }
-        });
+        button.setOnClickListener(onClick);
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
         lp.gravity = Gravity.CENTER_VERTICAL;
         row.addView(button, row.indexOfChild(child), lp);
-        Log.i(TAG, "button added to " + row.getClass().getName());
+        Log.i(TAG, tag + " added to " + row.getClass().getName());
+        return true;
     }
 
     /** Kav's own icon; without Kav, a stand-in. Never null. */
@@ -326,6 +335,10 @@ public final class KavButtonPatch {
     }
 
     /** The coordinates of the place last opened in Maps, when it goes by this name. */
+    static String lastPlaceName() {
+        return Double.isNaN(lat) ? null : placeName;
+    }
+
     static double[] lastPlaceIfNamed(String name) {
         double a = lat, b = lng;
         if (Double.isNaN(a) || !KavDirectionsButton.sameName(placeName, name)) return null;
