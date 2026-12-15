@@ -11,7 +11,7 @@ import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.patch.resourcePatch
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
-import app.morphe.util.getReference
+import app.morphe.patcher.util.getReference
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.Method
@@ -44,7 +44,7 @@ private const val GMS_CORE_PACKAGE_NAME = "app.revanced.android.gms"
 private const val GMS_CORE_VENDOR_GROUP = "app.revanced"
 private const val C2DM_PACKAGE_NAME = "app.revanced.android.c2dm"
 private const val MAIN_CLASS = "Lcom/google/android/maps/MapsActivity;"
-private const val MAPS_APPLICATION_CLASS = "Lcom/google/android/apps/gmm/base/app/GoogleMapsApplication;"
+internal const val MAPS_APPLICATION_CLASS = "Lcom/google/android/apps/gmm/base/app/GoogleMapsApplication;"
 private const val GOOGLE_API_CLIENT_BUILDER = "Lcom/google/android/gms/common/api/GoogleApiClient\$Builder;"
 private const val CONNECTION_RESULT_CLASS = "Lcom/google/android/gms/common/ConnectionResult;"
 private val logger = Logger.getLogger("app.morphe.patches.maps.GoogleMapsMicroGPatch")
@@ -54,6 +54,8 @@ private const val BYD_AUDIO_CLASS =
     "Lapp/morphe/extension/maps/patches/BydNavigationAudioPatch;"
 private const val LOCATION_SERVICE_CLASS =
     "Lapp/morphe/extension/maps/patches/LocationServicePatch;"
+private const val TTS_WARMUP_CLASS =
+    "Lapp/morphe/extension/maps/patches/NavigationTtsWarmup;"
 private const val LOCATION_SERVICE_ACTION =
     "com.google.android.location.internal.GoogleLocationManagerService.START"
 
@@ -83,7 +85,7 @@ private val manifestPatch = resourcePatch {
 @Suppress("unused")
 val googleMapsMicroGPatch = bytecodePatch(
     name = "Google Maps for MicroG-RE",
-    description = "Connects supported Google Maps builds to MicroG-RE 7.2.1 and prefers synthesized navigation speech with the existing audio fallback.",
+    description = "Connects supported Google Maps builds to MicroG-RE 7.3.0 and avoids a crash when a location-settings dialog cannot open.",
     default = true,
 ) {
     compatibleWith(compatibility)
@@ -96,14 +98,10 @@ val googleMapsMicroGPatch = bytecodePatch(
         patchExtensionRuntime()
         patchAvailabilityChecks()
         suppressMisleadingPlayServicesUpdateNotification()
-        patchBydNavigationAudio()
-        // GigiMaps: this is a car head-unit speech tweak that fails on newer Maps builds.
-        // All its checks run before it changes anything, so skipping it is safe on a phone.
-        try {
-            patchNavigationTts()
-        } catch (e: PatchException) {
-            logger.warning("Skipping navigation TTS tweak: ${e.message?.take(200)}")
-        }
+        // MicroG-RE requires this guard (issue #15), so it is not a separate patch.
+        patchGmsResolutionStart()
+        patchMapsIdentityHeaders()
+        patchMapsSignatureSpoof()
         injectExtensionContext()
         injectGmsCoreCheck()
     }
@@ -631,7 +629,7 @@ private fun audioAttributesWrapperInvoke(instruction: Any): String = when (instr
     else -> throw PatchException("Unsupported MediaPlayer.setAudioAttributes instruction format")
 }
 
-private fun app.morphe.patcher.patch.BytecodePatchContext.patchBydNavigationAudio() {
+internal fun app.morphe.patcher.patch.BytecodePatchContext.patchBydNavigationAudio() {
     listOf(
         "file MediaAlert" to mediaAlertFileFingerprint,
         "resource MediaAlert" to mediaAlertResourceFingerprint,
@@ -873,5 +871,17 @@ private fun app.morphe.patcher.patch.BytecodePatchContext.injectGmsCoreCheck() {
     method.addInstruction(
         0,
         "invoke-static/range { p0 .. p0 }, $EXTENSION_CLASS->checkGmsCore(Landroid/app/Activity;)V",
+    )
+}
+
+internal fun app.morphe.patcher.patch.BytecodePatchContext.injectNavigationTtsWarmup() {
+    val method = findSuperclassHook(MAIN_CLASS, "Maps activity onCreate") {
+        it.name == "onCreate" && it.returnType == "V" &&
+            it.parameterTypes.map { type -> type.toString() } == listOf("Landroid/os/Bundle;")
+    }
+
+    method.addInstruction(
+        0,
+        "invoke-static/range { p0 .. p0 }, $TTS_WARMUP_CLASS->warmUp(Landroid/app/Activity;)V",
     )
 }
