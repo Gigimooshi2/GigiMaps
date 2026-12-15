@@ -40,7 +40,8 @@ import java.util.Locale;
 public final class KavButtonPatch {
     private static final String TAG = "GigiMaps";
     private static final String KAV_PACKAGE = "uk.noammm.kav";
-    private static final String BUTTON_TAG = "gigimaps-kav-button";
+    static final String TAG_PREFIX = "gigimaps-kav";
+    private static final String BUTTON_TAG = TAG_PREFIX + "-button";
     private static final long SCAN_THROTTLE_MS = 350;
     private static final int MAX_ADDS_IN_WINDOW = 6;
     private static final long ADD_WINDOW_MS = 10_000;
@@ -243,6 +244,8 @@ public final class KavButtonPatch {
         CharSequence desc = v.getContentDescription();
         if (desc == null || !label.equalsIgnoreCase(desc.toString().trim())) return false;
         if (v instanceof TextView && ((TextView) v).getText().length() > 0) return false;
+        // The directions header has a Share of its own, with its own Kav button.
+        if (KavDirectionsButton.isInDirectionsHeader(v)) return false;
         return v.getWidth() > 0 && v.getHeight() > 0;
     }
 
@@ -272,7 +275,9 @@ public final class KavButtonPatch {
         }
         LinearLayout row = (LinearLayout) parent;
         for (int i = 0; i < row.getChildCount(); i++) {
-            if (tag.equals(row.getChildAt(i).getTag())) return true; // already there
+            // One Kav button to a row, whichever finder got there first.
+            Object childTag = row.getChildAt(i).getTag();
+            if (childTag instanceof String && ((String) childTag).startsWith(TAG_PREFIX)) return true;
         }
 
         // A row that Maps rebuilds would lose the button and get it back on every pass.

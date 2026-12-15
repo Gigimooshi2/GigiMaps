@@ -53,7 +53,7 @@ final class KavDirectionsButton {
     // ---- finding the boxes ----
 
     static final int NONE = 0, START = 1, END = 2, ACTION = 3;
-    private static final String ACTION_TAG = "gigimaps-kav-directions-button";
+    private static final String ACTION_TAG = KavButtonPatch.TAG_PREFIX + "-directions-button";
 
     /** Which box a view id name stands for. Package-private for tests. */
     static int kindOf(String idName) {
@@ -76,6 +76,26 @@ final class KavDirectionsButton {
             return START;
         }
         return NONE;
+    }
+
+    /** True for the directions header's Share button and anything inside or just around it. */
+    static boolean isInDirectionsHeader(View view) {
+        Object v = view;
+        for (int depth = 0; depth < 5 && v instanceof View; depth++) {
+            int kind = kindOf(idName((View) v));
+            if (kind == ACTION) return true;
+            if (v instanceof ViewGroup && holdsAction((ViewGroup) v)) return true;
+            v = ((View) v).getParent();
+        }
+        return false;
+    }
+
+    /** A direct child that is the header's Share button. */
+    private static boolean holdsAction(ViewGroup group) {
+        for (int i = 0; i < group.getChildCount(); i++) {
+            if (kindOf(idName(group.getChildAt(i))) == ACTION) return true;
+        }
+        return false;
     }
 
     private static String idName(View view) {
