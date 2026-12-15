@@ -28,8 +28,9 @@ import java.lang.reflect.Modifier;
 import java.util.Locale;
 
 /**
- * GigiMaps: a button in the place sheet header (next to Share) that opens GigiKav
- * with a bus route to the selected place.
+ * GigiMaps: "Open in Kav". A button in the place sheet header (next to Share) that opens
+ * GigiKav with a bus route to the selected place, and one on the directions screen
+ * (see {@link KavDirectionsButton}) that opens the same trip in Kav.
  *
  * The bytecode patch calls {@link #onPlace(Object)} whenever the place-sheet header
  * view model is given a place, and {@link #onActivity(Activity)} from MapsActivity.
@@ -42,7 +43,7 @@ public final class KavButtonPatch {
     private static final String BUTTON_TAG = "gigimaps-kav-button";
     private static final long SCAN_THROTTLE_MS = 350;
 
-    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private static WeakReference<Activity> activityRef = new WeakReference<>(null);
     private static volatile double lat = Double.NaN;
@@ -198,9 +199,10 @@ public final class KavButtonPatch {
 
     private static void scan() {
         try {
-            if (Double.isNaN(lat)) return;
             Activity activity = activityRef.get();
             if (activity == null || activity.isFinishing()) return;
+            KavDirectionsButton.scan(activity);
+            if (Double.isNaN(lat)) return;
             String label = shareLabel(activity);
             if (label == null) return;
             findAndInject(activity.getWindow().getDecorView(), label);
@@ -257,7 +259,7 @@ public final class KavButtonPatch {
         int size = Math.max(share.getWidth(), share.getHeight());
         ImageButton button = new ImageButton(ctx);
         button.setTag(BUTTON_TAG);
-        button.setContentDescription("Bus route in Kav");
+        button.setContentDescription("Open in Kav");
         button.setScaleType(ImageView.ScaleType.FIT_CENTER);
         int pad = size / 4;
         button.setPadding(pad, pad, pad, pad);
@@ -276,12 +278,22 @@ public final class KavButtonPatch {
         Log.i(TAG, "button added to " + row.getClass().getName());
     }
 
-    private static Drawable kavIcon(Context ctx) {
+    /** Kav's own icon; without Kav, a stand-in. Never null. */
+    static Drawable kavIcon(Context ctx) {
         try {
-            return ctx.getPackageManager().getApplicationIcon(KAV_PACKAGE);
+            Drawable icon = ctx.getPackageManager().getApplicationIcon(KAV_PACKAGE);
+            if (icon != null) return icon;
         } catch (Throwable ignored) {
-            return ctx.getResources().getDrawable(android.R.drawable.ic_menu_directions, ctx.getTheme());
         }
+        try {
+            Drawable icon = ctx.getResources().getDrawable(android.R.drawable.ic_menu_directions, ctx.getTheme());
+            if (icon != null) return icon;
+        } catch (Throwable ignored) {
+        }
+        android.graphics.drawable.GradientDrawable dot = new android.graphics.drawable.GradientDrawable();
+        dot.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        dot.setColor(0xFF1A73E8);
+        return dot;
     }
 
     private static Drawable borderlessRipple(Context ctx) {
@@ -310,11 +322,33 @@ public final class KavButtonPatch {
 
     private static void openKav(Context ctx) {
         if (Double.isNaN(lat)) return;
+        launchKav(ctx, lat, lng, placeName, null, null);
+    }
+
+    /** The coordinates of the place last opened in Maps, when it goes by this name. */
+    static double[] lastPlaceIfNamed(String name) {
+        double a = lat, b = lng;
+        if (Double.isNaN(a) || !KavDirectionsButton.sameName(placeName, name)) return null;
+        return new double[]{a, b};
+    }
+
+    /** The link Kav takes: Moovit's directions link. Origin is left out for "from here". */
+    static Uri kavUri(double destLat, double destLng, String destName, double[] origin, String originName) {
         Uri.Builder uri = new Uri.Builder().scheme("moovit").authority("directions")
-                .appendQueryParameter("dest_lat", String.format(Locale.US, "%.6f", lat))
-                .appendQueryParameter("dest_lon", String.format(Locale.US, "%.6f", lng));
-        if (placeName != null) uri.appendQueryParameter("dest_name", placeName);
-        Intent intent = new Intent(Intent.ACTION_VIEW, uri.build())
+                .appendQueryParameter("dest_lat", String.format(Locale.US, "%.6f", destLat))
+                .appendQueryParameter("dest_lon", String.format(Locale.US, "%.6f", destLng));
+        if (destName != null) uri.appendQueryParameter("dest_name", destName);
+        if (origin != null) {
+            uri.appendQueryParameter("orig_lat", String.format(Locale.US, "%.6f", origin[0]))
+                    .appendQueryParameter("orig_lon", String.format(Locale.US, "%.6f", origin[1]));
+            if (originName != null) uri.appendQueryParameter("orig_name", originName);
+        }
+        return uri.build();
+    }
+
+    static void launchKav(Context ctx, double destLat, double destLng, String destName,
+                          double[] origin, String originName) {
+        Intent intent = new Intent(Intent.ACTION_VIEW, kavUri(destLat, destLng, destName, origin, originName))
                 .setPackage(KAV_PACKAGE)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {

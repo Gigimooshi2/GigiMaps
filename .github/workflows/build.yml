@@ -58,7 +58,7 @@ jobs:
           cp "$mpp" "patches-${VER}.mpp"
           gh release create "v${VER}" "patches-${VER}.mpp" build.log \
             --title "GigiMaps ${VER}" \
-            --notes "Maps MicroG patches (fangkampanat/gmaps-patches) + Kav bus route button. Built from ${GITHUB_SHA}." \
+            --notes "Gigi Maps: Maps for MicroG RE (fangkampanat/gmaps-patches), Open in Kav button on places and directions, app named Gigi Maps. Built from ${GITHUB_SHA}." \
             --target "${GITHUB_SHA}" --latest
 
       - name: Update patches-bundle.json
@@ -68,7 +68,7 @@ jobs:
           cat > patches-bundle.json <<JSON
           {
             "created_at": "$(date -u +%Y-%m-%dT%H:%M:%S)",
-            "description": "GigiMaps ${VER}: Maps for MicroG + Kav bus route button.",
+            "description": "GigiMaps ${VER}: Maps for MicroG RE, Open in Kav button, named Gigi Maps.",
             "download_url": "https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VER}/patches-${VER}.mpp",
             "signature_download_url": "",
             "version": "${VER}"

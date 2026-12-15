@@ -49,13 +49,74 @@ private val kavQueriesPatch = resourcePatch {
                 })
             }
         }
+        logDirectionsIds()
+    }
+}
+
+// The directions button finds the "from" and "to" boxes by the name of their view id at
+// run time. Say at patch time which ids this Maps build has, so a rename shows in the log.
+// Never fails the patch.
+private fun app.morphe.patcher.patch.ResourcePatchContext.logDirectionsIds() {
+    try {
+        // Read only: the file is not opened as a document, so it is not written back.
+        val file = get("res/values/public.xml")
+        if (!file.isFile) {
+            kavLogger.warning("No res/values/public.xml; directions view ids not listed")
+            return
+        }
+        val idName = Regex("""<public\b[^>]*\btype="id"[^>]*\bname="([^"]+)"|<public\b[^>]*\bname="([^"]+)"[^>]*\btype="id"""")
+        val ids = idName.findAll(file.readText()).map { m ->
+            m.groupValues[1].ifEmpty { m.groupValues[2] }
+        }.toList()
+        val hits = ids.filter { name ->
+            val n = name.lowercase()
+            "endpoint" in n || "startpoint" in n || "end_point" in n || "start_point" in n ||
+                (("direction" in n || "waypoint" in n) &&
+                    listOf("origin", "destination", "text", "point").any { it in n })
+        }
+        kavLogger.info("Directions view ids (${hits.size} of ${ids.size} ids): ${hits.take(80)}")
+    } catch (e: Exception) {
+        kavLogger.warning("Could not list directions view ids: ${e.message?.take(200)}")
+    }
+}
+
+// GigiMaps: the patched app is its own app beside stock Maps; call it so.
+private const val GIGI_MAPS_LABEL = "Gigi Maps"
+
+@Suppress("unused")
+val gigiMapsNamePatch = resourcePatch(
+    name = "Gigi Maps name",
+    description = "Names the patched app \"Gigi Maps\", so it is told apart from stock Google Maps.",
+    default = true,
+) {
+    compatibleWith(compatibility)
+
+    execute {
+        document("AndroidManifest.xml").use { document ->
+            val application = document.getElementsByTagName("application").item(0) as Element
+            application.setAttribute("android:label", GIGI_MAPS_LABEL)
+            // A launcher entry with a label of its own would still say Maps.
+            listOf("activity", "activity-alias").forEach { tag ->
+                val nodes = document.getElementsByTagName(tag)
+                for (i in 0 until nodes.length) {
+                    val element = nodes.item(i) as Element
+                    if (!element.hasAttribute("android:label")) continue
+                    val categories = element.getElementsByTagName("category")
+                    val launcher = (0 until categories.length).any {
+                        (categories.item(it) as Element).getAttribute("android:name") ==
+                            "android.intent.category.LAUNCHER"
+                    }
+                    if (launcher) element.setAttribute("android:label", GIGI_MAPS_LABEL)
+                }
+            }
+        }
     }
 }
 
 @Suppress("unused")
 val kavButtonPatch = bytecodePatch(
-    name = "Kav bus route button",
-    description = "Adds a button next to Share on a place that opens GigiKav with a bus route to it.",
+    name = "Open in Kav",
+    description = "Adds an Open in Kav button next to Share on a place and on the destination box of the directions screen. It opens GigiKav with a bus route there.",
     default = true,
 ) {
     compatibleWith(compatibility)

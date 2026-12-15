@@ -1,3 +1,23 @@
+# Gigi Maps
+
+Google Maps patched with Morphe into its own app, **Gigi Maps**, beside stock Maps. It signs in
+through MicroG RE and has an **Open in Kav** button:
+
+- on a place's sheet, next to Share: opens GigiKav (`uk.noammm.kav`) with a bus route to the place;
+- on the directions screen, at the end of the destination box: opens the same trip in Kav. The
+  origin is sent too when it is not "Your location".
+
+Kav is opened with Moovit's link, `moovit://directions?dest_lat=..&dest_lon=..&dest_name=..`
+(and `orig_lat`, `orig_lon`, `orig_name` for an origin). On the directions screen the coordinates
+are those of the place last opened in Maps when it is the destination; otherwise the name is
+looked up with Android's geocoder.
+
+**Add this source in Morphe** (the app on the phone, or Morphe Desktop): patch sources, Add source,
+Remote, repository URL `https://github.com/Gigimooshi2/GigiMaps`. Then patch a Google Maps APK with
+the three patches on: "Google Maps for MicroG-RE", "Open in Kav" and "Gigi Maps name".
+
+The rest of this page is the upstream project's guide.
+
 <a id="google-maps-microg"></a>
 
 # Google Maps for MicroG-RE
