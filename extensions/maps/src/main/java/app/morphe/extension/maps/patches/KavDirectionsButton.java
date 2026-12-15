@@ -153,6 +153,7 @@ final class KavDirectionsButton {
             View decor = activity.getWindow().getDecorView();
             final View[] found = new View[4];
             find(decor, found);
+            if (found[ACTION] != null) KavDiagnostics.count("saw directions header");
             if (found[ACTION] != null && addToHeader(found[ACTION], decor)) return;
             final View end = found[END];
             if (end == null) {
@@ -221,6 +222,7 @@ final class KavDirectionsButton {
                         end.getPaddingEnd() + bounds.width() + bounds.top, end.getPaddingBottom());
             }
             end.setOnTouchListener(new IconTouch(decor));
+            KavDiagnostics.count("drawn on destination box");
             Log.i(TAG, "directions: Kav button drawn on the destination box");
         } else if (!icon.getBounds().equals(bounds)) {
             icon.setBounds(bounds);

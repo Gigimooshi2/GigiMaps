@@ -19,6 +19,12 @@ the default patches on: "Google Maps for MicroG-RE", "Device certification fix",
 and TTS startup", "Open in Kav" and "Gigi Maps name". "Device certification fix" is what stops the
 "This device isn't Play Protect certified" screen that closes Maps.
 
+**When it misbehaves:** long-press an Open in Kav button. Gigi Maps copies a diagnostics text and
+opens the share sheet with it: versions, location permissions and battery state of Gigi Maps and
+MicroG RE, and what the main thread was doing each time it stopped answering for a few seconds
+(what is behind an "isn't responding" dialog). The notes are kept in the app's own storage and
+leave the phone only when shared.
+
 The rest of this page is the upstream project's guide.
 
 <a id="google-maps-microg"></a>

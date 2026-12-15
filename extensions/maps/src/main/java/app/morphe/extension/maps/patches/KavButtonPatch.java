@@ -42,6 +42,12 @@ public final class KavButtonPatch {
     private static final String KAV_PACKAGE = "uk.noammm.kav";
     private static final String BUTTON_TAG = "gigimaps-kav-button";
     private static final long SCAN_THROTTLE_MS = 350;
+    private static final int MAX_ADDS_IN_WINDOW = 6;
+    private static final long ADD_WINDOW_MS = 10_000;
+    private static final long ADD_PAUSE_MS = 60_000;
+    private static long addWindowStart;
+    private static int addsInWindow;
+    private static long addPauseUntil;
 
     static final Handler MAIN = new Handler(Looper.getMainLooper());
 
@@ -64,6 +70,7 @@ public final class KavButtonPatch {
 
     public static void onActivity(final Activity activity) {
         activityRef = new WeakReference<>(activity);
+        KavDiagnostics.start(activity);
         // Called at the top of onCreate: touching the window now would install the decor
         // before Maps sets up its window features, so attach once onCreate has finished.
         MAIN.post(new Runnable() {
@@ -268,6 +275,22 @@ public final class KavButtonPatch {
             if (tag.equals(row.getChildAt(i).getTag())) return true; // already there
         }
 
+        // A row that Maps rebuilds would lose the button and get it back on every pass.
+        // More than a few in a short while means that; leave the row alone for a minute.
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now < addPauseUntil) return false;
+        if (now - addWindowStart > ADD_WINDOW_MS) {
+            addWindowStart = now;
+            addsInWindow = 0;
+        }
+        if (++addsInWindow > MAX_ADDS_IN_WINDOW) {
+            addPauseUntil = now + ADD_PAUSE_MS;
+            KavDiagnostics.count("paused adding " + tag);
+            Log.w(TAG, tag + " keeps being removed; pausing");
+            return false;
+        }
+        KavDiagnostics.count("added " + tag);
+
         Context ctx = share.getContext();
         int size = Math.max(share.getWidth(), share.getHeight());
         ImageButton button = new ImageButton(ctx);
@@ -279,6 +302,13 @@ public final class KavButtonPatch {
         button.setImageDrawable(kavIcon(ctx));
         button.setBackground(borderlessRipple(ctx));
         button.setOnClickListener(onClick);
+        button.setOnLongClickListener(new View.OnLongClickListener() {
+            @Override
+            public boolean onLongClick(View v) {
+                KavDiagnostics.share(v.getContext());
+                return true;
+            }
+        });
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
         lp.gravity = Gravity.CENTER_VERTICAL;
