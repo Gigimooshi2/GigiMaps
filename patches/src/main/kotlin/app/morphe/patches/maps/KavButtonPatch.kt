@@ -112,7 +112,7 @@ val gigiMapsNamePatch = resourcePatch(
 @Suppress("unused")
 val kavButtonPatch = bytecodePatch(
     name = "Open in Kav",
-    description = "Adds an Open in Kav button next to Share on a place and next to Share on the directions screen. It opens GigiKav with a bus route there.",
+    description = "Adds an Open in Kav button next to Share on a place and next to Share on the directions screen. It opens GigiKav with a bus route there. A long press lists Lime parking spots near the destination.",
     default = true,
 ) {
     compatibleWith(compatibility)

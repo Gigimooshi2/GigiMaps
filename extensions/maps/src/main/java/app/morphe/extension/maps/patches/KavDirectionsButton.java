@@ -206,6 +206,19 @@ final class KavDirectionsButton {
         });
     }
 
+    /** The route's destination as the header names it, else the place last opened. */
+    static String destText(View decor) {
+        String dest = findText(decor, END);
+        return dest != null ? dest : KavButtonPatch.lastPlaceName();
+    }
+
+    /** Coordinates for a place name. Not for the main thread: it may ask the geocoder. */
+    static double[] locate(Context ctx, String name) {
+        if (name == null) return null;
+        double[] at = KavButtonPatch.lastPlaceIfNamed(name);
+        return at != null ? at : geocode(ctx, name);
+    }
+
     /** Reads the trip off the header and opens it in Kav. */
     private static void openFrom(View decor, Context ctx) {
         try {

@@ -19,11 +19,18 @@ the default patches on: "Google Maps for MicroG-RE", "Device certification fix",
 and TTS startup", "Open in Kav" and "Gigi Maps name". "Device certification fix" is what stops the
 "This device isn't Play Protect certified" screen that closes Maps.
 
-**When it misbehaves:** long-press an Open in Kav button. Gigi Maps copies a diagnostics text and
-opens the share sheet with it: versions, location permissions and battery state of Gigi Maps and
-MicroG RE, and what the main thread was doing each time it stopped answering for a few seconds
-(what is behind an "isn't responding" dialog). The notes are kept in the app's own storage and
-leave the phone only when shared.
+**Long-press an Open in Kav button** for two more things:
+
+- **Lime parking near destination.** Lime's official scooter and bike parking spots in Tel Aviv
+  (its public GBFS feed): the twelve nearest to the place, or to the route's destination, with
+  how far each is, and a line when the destination itself is in a Lime no-parking, no-ride or
+  slow zone. Tapping a spot asks for cycling directions to it. The spots are a list, not marks on
+  the map: drawing on Maps' own map needs its internals.
+- **Gigi Maps diagnostics.** Copies a text and opens the share sheet with it: versions, location
+  permissions and battery state of Gigi Maps and MicroG RE, and what the main thread was doing
+  each time it stopped answering for a few seconds (what is behind an "isn't responding" dialog).
+  The notes stay in the app's own storage unless shared. If a freeze is caught inside the Kav
+  button code, the directions button switches itself off for a week and the text says so.
 
 The rest of this page is the upstream project's guide.
 

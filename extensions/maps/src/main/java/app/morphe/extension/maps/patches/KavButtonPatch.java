@@ -310,7 +310,7 @@ public final class KavButtonPatch {
         button.setOnLongClickListener(new View.OnLongClickListener() {
             @Override
             public boolean onLongClick(View v) {
-                KavDiagnostics.share(v.getContext());
+                LimeParking.showMenu(v, !BUTTON_TAG.equals(v.getTag()));
                 return true;
             }
         });
@@ -372,6 +372,17 @@ public final class KavButtonPatch {
     /** The coordinates of the place last opened in Maps, when it goes by this name. */
     static String lastPlaceName() {
         return Double.isNaN(lat) ? null : placeName;
+    }
+
+    static Activity activity() {
+        Activity activity = activityRef.get();
+        return activity == null || activity.isFinishing() ? null : activity;
+    }
+
+    /** The coordinates of the place last opened in Maps, or null. */
+    static double[] lastPlace() {
+        double a = lat, b = lng;
+        return Double.isNaN(a) ? null : new double[]{a, b};
     }
 
     static double[] lastPlaceIfNamed(String name) {
