@@ -76,6 +76,7 @@ final class KavDiagnostics {
         if (started || context == null) return;
         started = true;
         app = context.getApplicationContext() != null ? context.getApplicationContext() : context;
+        readOffFlag(app);
         final Handler main = new Handler(Looper.getMainLooper());
         lastPong = now();
         final Runnable pong = new Runnable() {
@@ -127,8 +128,52 @@ final class KavDiagnostics {
         return b.toString();
     }
 
+    /** True when the stalled main thread was inside the Kav button code. Package-private for tests. */
+    static boolean inKavCode(StackTraceElement[] stack) {
+        for (StackTraceElement frame : stack) {
+            String cls = frame.getClassName();
+            if (cls.startsWith("app.morphe.extension.maps.patches.KavButtonPatch")
+                    || cls.startsWith("app.morphe.extension.maps.patches.KavDirectionsButton")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The directions button switches itself off when a stall is caught inside the Kav code,
+     * so a fault of ours cannot keep freezing Maps. It comes back after a week or an update
+     * that clears the flag; the report says when it is off.
+     */
+    private static final String OFF_FILE = "gigimaps-kav-directions-off";
+    private static final long OFF_FOR_MS = 7L * 24 * 60 * 60 * 1000;
+    static volatile boolean directionsOff;
+
+    private static void readOffFlag(Context c) {
+        try {
+            File flag = new File(c.getFilesDir(), OFF_FILE);
+            directionsOff = flag.isFile() && System.currentTimeMillis() - flag.lastModified() < OFF_FOR_MS;
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void switchDirectionsOff(Context c) {
+        directionsOff = true;
+        count("directions button switched off after a stall in Kav code");
+        try (FileOutputStream out = new FileOutputStream(new File(c.getFilesDir(), OFF_FILE), false)) {
+            out.write('1');
+        } catch (Throwable t) {
+            Log.w(TAG, "off flag not saved: " + t);
+        }
+    }
+
     private static void note(long waitedMs, StackTraceElement[] stack) {
         String text = format(waitedMs, stack);
+        if (inKavCode(stack)) {
+            text += "  (inside the Kav button code: directions button switched off)\n";
+            Context ctx = app;
+            if (ctx != null) switchDirectionsOff(ctx);
+        }
         Log.w(TAG, text);
         Context c = app;
         if (c == null) return;
@@ -194,6 +239,7 @@ final class KavDiagnostics {
         } catch (Throwable t) {
             b.append("(facts failed: ").append(t).append(")\n");
         }
+        b.append("directions Kav button: ").append(directionsOff ? "OFF (a stall was caught inside its code)" : "on").append('\n');
         synchronized (COUNTERS) {
             b.append("counters: ").append(COUNTERS).append('\n');
         }

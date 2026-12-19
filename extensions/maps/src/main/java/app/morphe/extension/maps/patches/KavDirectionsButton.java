@@ -169,6 +169,7 @@ final class KavDirectionsButton {
 
     /** Called on the main thread after layout changes, throttled by the caller. */
     static void scan(Activity activity) {
+        if (KavDiagnostics.directionsOff) return;
         try {
             View decor = activity.getWindow().getDecorView();
             final View[] found = new View[4];
