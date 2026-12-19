@@ -19,6 +19,13 @@ the default patches on: "Google Maps for MicroG-RE", "Device certification fix",
 and TTS startup", "Open in Kav" and "Gigi Maps name". "Device certification fix" is what stops the
 "This device isn't Play Protect certified" screen that closes Maps.
 
+**On a bike or scooter route** (the cycling or two-wheeler tab of the directions screen), a small
+green chip at the side of the map says how far the nearest official Lime parking spot is from the
+destination, and warns when the destination is in a Lime no-parking, no-ride or slow zone. Tap it
+for the twelve nearest spots; tap a spot for cycling directions to it. A long press sends the chip
+away for that destination. The travel mode is read from the selected tab's own words, in English
+and Hebrew.
+
 **Long-press an Open in Kav button** for two more things:
 
 - **Lime parking near destination.** Lime's official scooter and bike parking spots in Tel Aviv

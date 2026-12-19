@@ -66,6 +66,192 @@ final class LimeParking {
         }
     }
 
+    // ---- the chip on a bike or scooter route ----
+
+    /** Words in the selected travel-mode tab that mean two wheels, in English and Hebrew. */
+    private static final String[] TWO_WHEELS = {
+            "cycl", "bicycl", "bike", "two-wheel", "two wheel", "2-wheel", "motorcycle", "scooter", "moped",
+            "אופניים", "אופנוע", "דו-גלגלי", "דו גלגלי", "קורקינט", "קטנוע",
+    };
+    private static final String CHIP_TAG = "gigimaps-lime-chip";
+
+    private static java.lang.ref.WeakReference<android.widget.TextView> chipRef =
+            new java.lang.ref.WeakReference<>(null);
+    private static String chipFor;      // destination the chip speaks of
+    private static String dismissedFor; // destination whose chip was sent away
+    private static boolean working;
+    private static List<Spot> chipSpots;
+    private static String chipZone;
+    private static final java.util.Set<String> SEEN_MODES = new java.util.HashSet<>();
+
+    static boolean isTwoWheels(String selectedTab) {
+        if (selectedTab == null) return false;
+        String t = selectedTab.toLowerCase(Locale.ROOT);
+        for (String word : TWO_WHEELS) {
+            if (t.contains(word)) return true;
+        }
+        return false;
+    }
+
+    /** What the selected tab of the travel-mode strip says of itself, or null. */
+    static String selectedMode(View tabs) {
+        if (tabs == null) return null;
+        if (tabs.isSelected()) {
+            CharSequence said = tabs.getContentDescription();
+            if (said == null && tabs instanceof android.widget.TextView) said = ((android.widget.TextView) tabs).getText();
+            if (said != null && said.length() > 0) return said.toString();
+        }
+        if (tabs instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) tabs;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View child = group.getChildAt(i);
+                // A selected tab may keep its words on itself or on a child.
+                String said = selectedMode(child);
+                if (said == null && child.isSelected()) said = anyWords(child);
+                if (said != null) return said;
+            }
+        }
+        return null;
+    }
+
+    private static String anyWords(View view) {
+        CharSequence said = view.getContentDescription();
+        if (said != null && said.length() > 0) return said.toString();
+        if (view instanceof android.widget.TextView && ((android.widget.TextView) view).getText().length() > 0) {
+            return ((android.widget.TextView) view).getText().toString();
+        }
+        if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                String words = anyWords(group.getChildAt(i));
+                if (words != null) return words;
+            }
+        }
+        return null;
+    }
+
+    /** Main thread, on the directions screen, after layout changes (throttled by the caller). */
+    static void onDirections(final Activity activity, View decor) {
+        try {
+            String mode = selectedMode(KavDirectionsButton.findNamed(decor, "directions_mode_tabs"));
+            if (mode != null && SEEN_MODES.size() < 12 && SEEN_MODES.add(mode)) {
+                KavDiagnostics.count("mode tab: " + (mode.length() > 40 ? mode.substring(0, 40) : mode));
+            }
+            if (!isTwoWheels(mode)) {
+                hideChip();
+                return;
+            }
+            final String dest = KavDirectionsButton.destText(decor);
+            if (dest == null || dest.equals(dismissedFor)) {
+                hideChip();
+                return;
+            }
+            if (dest.equals(chipFor)) {
+                android.widget.TextView chip = chipRef.get();
+                if (chip != null && chip.getVisibility() != View.VISIBLE) chip.setVisibility(View.VISIBLE);
+                return;
+            }
+            if (working) return;
+            working = true;
+            final Context app = activity.getApplicationContext();
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    List<Spot> near = null;
+                    String zone = null;
+                    try {
+                        double[] at = KavDirectionsButton.locate(app, dest);
+                        if (at != null) {
+                            near = nearest(parseSpots(load(app, "station_information")), at[0], at[1], NEAREST);
+                            if (near.isEmpty() || near.get(0).metres > FAR_M) near = null;
+                            else zone = zoneAt(load(app, "geofencing_zones"), at[0], at[1]);
+                        }
+                    } catch (Throwable t) {
+                        Log.w(TAG, "Lime chip: " + t);
+                    }
+                    final List<Spot> spots = near;
+                    final String zoneNote = zone;
+                    KavButtonPatch.MAIN.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            working = false;
+                            chipFor = dest; // also when nothing was found: do not ask again for this place
+                            chipSpots = spots;
+                            chipZone = zoneNote;
+                            if (spots == null) hideChip();
+                            else showChip(activity, dest);
+                        }
+                    });
+                }
+            }, "gigimaps-lime-chip").start();
+        } catch (Throwable t) {
+            Log.e(TAG, "Lime chip failed", t);
+        }
+    }
+
+    static String chipText(List<Spot> spots, String zone) {
+        String text = "P  Lime parking " + row(spots.get(0)).replaceFirst("^.*  ·  ", "");
+        if (zone != null) {
+            text += zone.contains("no-ride") ? "\nno-ride zone here" : zone.contains("no-parking")
+                    ? "\nno parking at destination" : "\nslow zone here";
+        }
+        return text;
+    }
+
+    private static void showChip(final Activity activity, final String dest) {
+        try {
+            if (activity.isFinishing() || activity.isDestroyed()) return;
+            android.widget.TextView chip = chipRef.get();
+            android.view.ViewGroup content = activity.findViewById(android.R.id.content);
+            if (content == null) return;
+            if (chip == null || chip.getParent() != content) {
+                chip = new android.widget.TextView(activity);
+                chip.setTag(CHIP_TAG);
+                float dp = activity.getResources().getDisplayMetrics().density;
+                android.graphics.drawable.GradientDrawable pill = new android.graphics.drawable.GradientDrawable();
+                pill.setColor(0xF2103B1E);
+                pill.setCornerRadius(18 * dp);
+                pill.setStroke(Math.round(1.5f * dp), 0xFF32D74B);
+                chip.setBackground(pill);
+                chip.setTextColor(0xFFFFFFFF);
+                chip.setTextSize(13);
+                chip.setPadding(Math.round(12 * dp), Math.round(7 * dp), Math.round(12 * dp), Math.round(7 * dp));
+                chip.setElevation(6 * dp);
+                android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                        android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
+                lp.setMarginStart(Math.round(10 * dp));
+                content.addView(chip, lp);
+                chipRef = new java.lang.ref.WeakReference<>(chip);
+                KavDiagnostics.count("Lime chip shown");
+            }
+            chip.setText(chipText(chipSpots, chipZone));
+            chip.setContentDescription("Lime parking near destination");
+            chip.setVisibility(View.VISIBLE);
+            chip.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (chipSpots != null) showList(activity, dest, chipSpots, chipZone);
+                }
+            });
+            chip.setOnLongClickListener(new View.OnLongClickListener() {
+                @Override
+                public boolean onLongClick(View v) {
+                    dismissedFor = dest;
+                    hideChip();
+                    return true;
+                }
+            });
+        } catch (Throwable t) {
+            Log.e(TAG, "Lime chip not shown", t);
+        }
+    }
+
+    static void hideChip() {
+        android.widget.TextView chip = chipRef.get();
+        if (chip != null && chip.getVisibility() == View.VISIBLE) chip.setVisibility(View.GONE);
+    }
+
     // ---- menu ----
 
     /** The long-press menu of a Kav button. */

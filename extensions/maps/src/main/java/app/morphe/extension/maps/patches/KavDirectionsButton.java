@@ -174,7 +174,12 @@ final class KavDirectionsButton {
             View decor = activity.getWindow().getDecorView();
             final View[] found = new View[4];
             find(decor, found);
-            if (found[ACTION] != null) KavDiagnostics.count("saw directions header");
+            if (found[ACTION] != null) {
+                KavDiagnostics.count("saw directions header");
+                LimeParking.onDirections(activity, decor);
+            } else {
+                LimeParking.hideChip();
+            }
             if (found[ACTION] != null && addToHeader(found[ACTION], decor)) return;
             final View end = found[END];
             if (end == null) {
@@ -204,6 +209,20 @@ final class KavDirectionsButton {
                 openFrom(decor, v.getContext().getApplicationContext());
             }
         });
+    }
+
+    /** The first shown view whose id goes by this name, or null. */
+    static View findNamed(View view, String name) {
+        if (view.getVisibility() != View.VISIBLE) return null;
+        if (name.equals(idName(view))) return view;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View hit = findNamed(group.getChildAt(i), name);
+                if (hit != null) return hit;
+            }
+        }
+        return null;
     }
 
     /** The route's destination as the header names it, else the place last opened. */
