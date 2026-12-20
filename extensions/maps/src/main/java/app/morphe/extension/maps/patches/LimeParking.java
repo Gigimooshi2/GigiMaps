@@ -264,7 +264,7 @@ final class LimeParking {
                 @Override
                 public boolean onMenuItemClick(MenuItem item) {
                     if (item.getItemId() == 1) start(anchor, directions);
-                    else KavDiagnostics.share(anchor.getContext());
+                    else KavDiagnostics.show(KavButtonPatch.activity());
                     return true;
                 }
             });

@@ -33,9 +33,13 @@ and Hebrew.
   how far each is, and a line when the destination itself is in a Lime no-parking, no-ride or
   slow zone. Tapping a spot asks for cycling directions to it. The spots are a list, not marks on
   the map: drawing on Maps' own map needs its internals.
-- **Gigi Maps diagnostics.** Copies a text and opens the share sheet with it: versions, location
+- **Gigi Maps diagnostics.** Also opened with no Kav button at all: type `gigi diag` in Maps'
+  search box. Shows a panel with selectable text and a Share button: versions, location
   permissions and battery state of Gigi Maps and MicroG RE, and what the main thread was doing
   each time it stopped answering for a few seconds (what is behind an "isn't responding" dialog).
+  It also says where "Your location" may be getting lost: the phone's location switch, how old
+  Android's last known position is (never the position), and whether MicroG RE's location
+  service answers a bind.
   The notes stay in the app's own storage unless shared. If a freeze is caught inside the Kav
   button code, the directions button switches itself off for a week and the text says so.
 

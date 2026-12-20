@@ -62,6 +62,7 @@ public final class KavButtonPatch {
     private static String shareLabel;
     private static long lastScan;
     private static boolean scanPosted;
+    private static boolean trailingPosted;
     private static boolean warnedNoRow;
 
     private KavButtonPatch() {
@@ -189,7 +190,21 @@ public final class KavButtonPatch {
             public void run() {
                 scanPosted = false;
                 long now = System.currentTimeMillis();
-                if (now - lastScan < SCAN_THROTTLE_MS) return;
+                if (now - lastScan < SCAN_THROTTLE_MS) {
+                    // Look once more when things settle: the last change must not go unseen.
+                    if (!trailingPosted) {
+                        trailingPosted = true;
+                        MAIN.postDelayed(new Runnable() {
+                            @Override
+                            public void run() {
+                                trailingPosted = false;
+                                lastScan = System.currentTimeMillis();
+                                scan();
+                            }
+                        }, SCAN_THROTTLE_MS);
+                    }
+                    return;
+                }
                 lastScan = now;
                 scan();
             }
@@ -210,6 +225,7 @@ public final class KavButtonPatch {
         try {
             Activity activity = activityRef.get();
             if (activity == null || activity.isFinishing()) return;
+            KavDiagnostics.checkTyped(activity);
             KavDirectionsButton.scan(activity);
             if (Double.isNaN(lat)) return;
             String label = shareLabel(activity);
